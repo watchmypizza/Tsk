@@ -1,4 +1,8 @@
 using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace TskLib
 {
@@ -12,64 +16,40 @@ namespace TskLib
                 _ => new SemaphoreSlim(1, 1)
             );
 
-        public static async Task InsertAsync(string filePath, TskMessage message)
-        {
-            SemaphoreSlim semaphore = GetLock(filePath);
-
-            await semaphore.WaitAsync();
-
-            try
+            public static async Task InsertAsync(string filePath, Dictionary<string, object> message)
             {
-                TskDocument document = await Tsk.ReadAsync(filePath);
+                SemaphoreSlim semaphore = GetLock(filePath);
+                await semaphore.WaitAsync();
 
-                TskTicket ticket;
-
-                if (document.Tickets.Count == 0)
+                try
                 {
-                    ticket = new TskTicket();
-                    document.Tickets.Add(ticket);
+                    TskDocument document = await Tsk.ReadAsync(filePath);
+
+                    document.Messages.Add(message);
+
+                    await Tsk.WriteAsync(filePath, document);
                 }
-                else
+                finally
                 {
-                    ticket = document.Tickets[0];
+                    semaphore.Release();
                 }
-
-                ticket.Messages.Add(message);
-
-                await Tsk.WriteAsync(filePath, document);
-            }
-            finally
-            {
-                semaphore.Release();
-            }
-        }
-
-        public static void Insert(string filePath, TskMessage message)
-        {
-            Tsk.Read(filePath);
-            var lines = File.ReadAllLines(filePath).ToList();
-
-            int endIndex = lines.FindLastIndex(
-                line => line.Trim() == "END"
-            );
-
-            if (endIndex == -1)
-            {
-                throw new TskParseException("Expected END.");
             }
 
-            var messageLines = new[]
+            public static void Insert(string filePath, Dictionary<string, object> message)
             {
-                $"UserId:{message.UserId}",
-                $"Username:{message.Username}",
-                $"Content:{message.Content}",
-                $"Timestamp:{message.Timestamp}",
-                ""
-            };
+                Tsk.Read(filePath);
+                var lines = File.ReadAllLines(filePath).ToList();
 
-            lines.InsertRange(endIndex, messageLines);
+                int endIndex = lines.FindLastIndex(line => line.Trim() == "END");
+                if (endIndex == -1) throw new TskParseException("Expected END.");
 
-            File.WriteAllLines(filePath, lines);
-        }
+                var messageLines = message
+                    .Select(kvp => $"{kvp.Key}:{kvp.Value}")
+                    .ToList();
+
+                messageLines.Add("");
+                lines.InsertRange(endIndex, messageLines);
+                File.WriteAllLines(filePath, lines);
+            }
     }
 }

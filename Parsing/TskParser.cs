@@ -1,5 +1,6 @@
-using System.Diagnostics.Tracing;
-using System.Globalization;
+using System;
+using System.Collections.Generic;
+using System.Text;
 
 namespace TskLib
 {
@@ -8,122 +9,163 @@ namespace TskLib
         public static TskDocument Parse(string text)
         {
             var document = new TskDocument();
-
-            var lines = text.Split(
-                new[] { "\r\n", "\n", "\r" },
-                StringSplitOptions.None
-            );
-
+            var lines = text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None);
             int idx = 0;
 
             while (idx < lines.Length && string.IsNullOrWhiteSpace(lines[idx]))
                 idx++;
 
             if (idx >= lines.Length || lines[idx].Trim() != "BEGIN")
-                throw new TskParseException(
-                    $"Expected BEGIN at line {idx + 1}"
-                );
+                throw new TskParseException($"Expected BEGIN at line {idx + 1}");
 
             idx++;
 
-            var ticket = new TskTicket();
-
             while (true)
             {
-                while (idx < lines.Length &&
-                    string.IsNullOrWhiteSpace(lines[idx]))
+                while (idx < lines.Length && string.IsNullOrWhiteSpace(lines[idx]))
                 {
                     idx++;
                 }
 
                 if (idx >= lines.Length)
-                    throw new TskParseException(
-                        "Unexpected end of file. Expected END."
-                    );
+                    throw new TskParseException("Unexpected end of file. Expected END.");
 
-                if (lines[idx].Trim() == "END")
+                string currentLineClean = lines[idx].Trim();
+
+                if (currentLineClean == "END")
                 {
                     idx++;
                     break;
                 }
 
-                var message = ParseMessage(lines, ref idx);
-
-                ticket.Messages.Add(message);
+                var message = ParseMessageDynamic(lines, ref idx);
+                document.Messages.Add(message);
             }
-
-            document.Tickets.Add(ticket);
 
             return document;
         }
-        private static TskMessage ParseMessage(string[] lines, ref int idx)
+
+        private static Dictionary<string, object> ParseMessageDynamic(string[] lines, ref int idx)
         {
-            string userIdLine = ReadRequired(lines, ref idx, "UserId");
-            string usernameLine = ReadRequired(lines, ref idx, "Username");
-            string contentLine = ReadRequired(lines, ref idx, "Content");
-            string timestampLine = ReadRequired(lines, ref idx, "Timestamp");
+            var messageData = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
-            idx++;
-
-            string userIdValue = GetValue(userIdLine, "UserId");
-
-            if(!ulong.TryParse(userIdValue,System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out ulong userId))
+            while (idx < lines.Length)
             {
-                throw new TskParseException(
-                    $"Invalid UserId: '{userIdValue}'"
-                );
+                string rawLine = lines[idx];
+                string lineTrimmed = rawLine.Trim();
+
+                if (lineTrimmed == "END")
+                {
+                    break;
+                }
+
+                if (string.IsNullOrWhiteSpace(lineTrimmed))
+                {
+                    if (idx + 1 < lines.Length)
+                    {
+                        string nextLine = lines[idx + 1].Trim();
+                        int nextColon = nextLine.IndexOf(':', StringComparison.Ordinal);
+                        if (nextColon != -1)
+                        {
+                            string nextKey = nextLine[..nextColon].Trim();
+                            if (nextKey == "UserId" || nextKey == "Username" ||
+                                nextKey == "Content" || nextKey == "Timestamp" ||
+                                nextKey == "MessageId" || nextKey == "END")
+                            {
+                                idx++;
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        idx++;
+                        break;
+                    }
+                }
+
+                int separatorIdx = rawLine.IndexOf(':', StringComparison.Ordinal);
+                bool isStructuralKey = false;
+                string key = "";
+                string val = "";
+
+                if (separatorIdx != -1)
+                {
+                    key = rawLine[..separatorIdx].Trim();
+                    val = rawLine[(separatorIdx + 1)..].Trim();
+
+                    if (key == "UserId" || key == "Username" ||
+                        key == "Timestamp" || key == "MessageId")
+                    {
+                        isStructuralKey = true;
+                    }
+                }
+
+                if (isStructuralKey)
+                {
+                    messageData[key] = val;
+                    idx++;
+                }
+                else if (separatorIdx != -1 && rawLine[..separatorIdx].Trim() == "Content")
+                {
+                    var contentBuilder = new StringBuilder();
+                    contentBuilder.Append(rawLine[(separatorIdx + 1)..].Trim());
+                    idx++;
+
+                    while (idx < lines.Length)
+                    {
+                        string nextRaw = lines[idx];
+                        string nextTrim = nextRaw.Trim();
+
+                        if (nextTrim == "END") break;
+
+                        int nextColonIdx = nextRaw.IndexOf(':', StringComparison.Ordinal);
+                        if (nextColonIdx != -1)
+                        {
+                            string nextKey = nextRaw[..nextColonIdx].Trim();
+                            if (nextKey == "UserId" || nextKey == "Username" ||
+                                nextKey == "Timestamp" || nextKey == "MessageId")
+                            {
+                                break;
+                            }
+                        }
+
+                        if (string.IsNullOrWhiteSpace(nextTrim) && idx + 1 < lines.Length)
+                        {
+                            string doubleNext = lines[idx + 1].Trim();
+                            int doubleColon = doubleNext.IndexOf(':', StringComparison.Ordinal);
+                            if (doubleColon != -1)
+                            {
+                                string dk = doubleNext[..doubleColon].Trim();
+                                if (dk == "UserId" || dk == "Username" || dk == "Timestamp" || dk == "MessageId" || dk == "END")
+                                {
+                                    break;
+                                }
+                            }
+                        }
+
+                        contentBuilder.AppendLine();
+                        contentBuilder.Append(nextRaw);
+                        idx++;
+                    }
+
+                    messageData["Content"] = contentBuilder.ToString();
+                }
+                else
+                {
+                    if (messageData.TryGetValue("Content", out var existingContent))
+                    {
+                        messageData["Content"] = existingContent.ToString() + Environment.NewLine + rawLine;
+                    }
+                    else
+                    {
+                        messageData["Content"] = rawLine;
+                    }
+                    idx++;
+                }
             }
 
-            string timestampValue = GetValue(timestampLine, "Timestamp");
-
-            if(!DateTimeOffset.TryParse(timestampValue, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset timestamp))
-            {
-                throw new TskParseException(
-                    $"Invalid Timestamp: '{timestampValue}'"
-                );
-            }
-
-            return new TskMessage
-            {
-                UserId = userId,
-                Username = GetValue(usernameLine, "Username"),
-                Content = GetValue(contentLine, "Content"),
-                Timestamp = timestamp.ToString("O")
-            };
-        }
-
-        private static string ReadRequired(
-            string[] lines,
-            ref int idx,
-            string field
-        )
-        {
-            while(idx < lines.Length && string.IsNullOrWhiteSpace(lines[idx]))
-            {
-                idx++;
-            }
-            if(idx >= lines.Length)
-            {
-                throw new TskParseException(
-                    $"Unexpected EOF. Expected {field}"
-                );
-            }
-
-            string line = lines[idx++];
-
-            if(!line.StartsWith(field + ":", StringComparison.Ordinal))
-            {
-                throw new TskParseException(
-                    $"Expected {field} at {idx}."
-                );
-            }
-
-            return line;
-        }
-
-        private static string GetValue(string line, string field)
-        {
-             return line[(field.Length + 1)..];
+            return messageData;
         }
     }
 }

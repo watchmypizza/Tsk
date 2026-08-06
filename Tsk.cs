@@ -1,4 +1,7 @@
-﻿using System.Text;
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace TskLib;
 
@@ -37,31 +40,23 @@ public static class Tsk
     public static async Task WriteAsync(string filePath, TskDocument document)
     {
         var sb = new StringBuilder();
-
         sb.AppendLine("BEGIN");
         sb.AppendLine();
 
-        foreach (var ticket in document.Tickets)
+        foreach (var message in document.Messages)
         {
-            foreach (var message in ticket.Messages)
+            foreach (var kvp in message)
             {
-                sb.AppendLine($"UserId:{message.UserId}");
-                sb.AppendLine($"Username:{message.Username}");
-                sb.AppendLine($"Content:{message.Content}");
-                sb.AppendLine($"Timestamp:{message.Timestamp}");
-                sb.AppendLine();
+                sb.AppendLine($"{kvp.Key}:{kvp.Value}");
             }
+            sb.AppendLine();
         }
 
         sb.AppendLine("END");
-
-        await File.WriteAllTextAsync(
-            filePath,
-            sb.ToString()
-        );
+        await File.WriteAllTextAsync(filePath, sb.ToString());
     }
 
-    public static void Insert(string filePath, TskMessage message)
+    public static void Insert(string filePath, Dictionary<string, object> message)
     {
         TskInsert.Insert(filePath, message);
     }
@@ -91,7 +86,7 @@ public static class Tsk
         );
     }
 
-    public static Task InsertAsync(string filePath, TskMessage message)
+    public static Task InsertAsync(string filePath, Dictionary<string, object> message)
     {
         return TskInsert.InsertAsync(filePath, message);
     }
