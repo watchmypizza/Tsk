@@ -1,0 +1,8 @@
+BEGIN (symbolize start of ticket)
+
+UserId: 123456789
+Username: username idk can be any length here, can contain any characters
+Content: Same like username
+Timestamp: 2026-04-13T21:49:39.626Z
+
+END (symbolize end of ticket)
