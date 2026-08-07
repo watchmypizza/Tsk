@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,40 +15,36 @@ namespace TskLib
                 _ => new SemaphoreSlim(1, 1)
             );
 
-            public static async Task InsertAsync(string filePath, Dictionary<string, object> message)
+        public static async Task InsertAsync(
+            string filePath,
+            Dictionary<string, object> message)
+        {
+            SemaphoreSlim semaphore = GetLock(filePath);
+            await semaphore.WaitAsync();
+
+            try
             {
-                SemaphoreSlim semaphore = GetLock(filePath);
-                await semaphore.WaitAsync();
+                TskDocument document = await Tsk.ReadAsync(filePath);
 
-                try
-                {
-                    TskDocument document = await Tsk.ReadAsync(filePath);
+                document.Messages.Add(message);
 
-                    document.Messages.Add(message);
-
-                    await Tsk.WriteAsync(filePath, document);
-                }
-                finally
-                {
-                    semaphore.Release();
-                }
+                await Tsk.WriteAsync(filePath, document);
             }
-
-            public static void Insert(string filePath, Dictionary<string, object> message)
+            finally
             {
-                Tsk.Read(filePath);
-                var lines = File.ReadAllLines(filePath).ToList();
-
-                int endIndex = lines.FindLastIndex(line => line.Trim() == "END");
-                if (endIndex == -1) throw new TskParseException("Expected END.");
-
-                var messageLines = message
-                    .Select(kvp => $"{kvp.Key}:{kvp.Value}")
-                    .ToList();
-
-                messageLines.Add("");
-                lines.InsertRange(endIndex, messageLines);
-                File.WriteAllLines(filePath, lines);
+                semaphore.Release();
             }
+        }
+
+        public static void Insert(
+            string filePath,
+            Dictionary<string, object> message)
+        {
+            TskDocument document = Tsk.Read(filePath);
+
+            document.Messages.Add(message);
+
+            Tsk.Write(filePath, document);
+        }
     }
 }
