@@ -42,9 +42,29 @@ public static class Tsk
         string filePath,
         TskDocument document)
     {
+        var sb = new StringBuilder();
+
+        sb.AppendLine("BEGIN");
+        sb.AppendLine();
+
+        foreach (var message in document.Messages)
+        {
+            foreach (var kvp in message)
+            {
+                foreach (string line in Tsk.SerializeField(kvp.Key, kvp.Value))
+                {
+                    sb.AppendLine(line);
+                }
+            }
+
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("END");
+
         await File.WriteAllTextAsync(
             filePath,
-            Serialize(document)
+            sb.ToString()
         );
     }
 
@@ -59,7 +79,10 @@ public static class Tsk
         {
             foreach (var kvp in message)
             {
-                SerializeField(sb, kvp.Key, kvp.Value);
+                foreach (string line in SerializeField(kvp.Key, kvp.Value))
+                {
+                    sb.AppendLine(line);
+                }
             }
 
             sb.AppendLine();
@@ -70,25 +93,28 @@ public static class Tsk
         return sb.ToString();
     }
 
-    private static void SerializeField(
-        StringBuilder sb,
-        string key,
-        object? value)
+    internal static List<string> SerializeField(string key, object? value)
     {
-        if (value is string str)
-        {
-            sb.AppendLine($"{key}:\"\"\"");
+        var lines = new List<string>();
 
-            sb.AppendLine(
-                TskEscape.EscapeString(str)
+        if (key.Equals("Content", StringComparison.OrdinalIgnoreCase)
+            && value is string str)
+        {
+            lines.Add($"{key}:\"\"\"");
+
+            lines.AddRange(
+                str.Replace("\r\n", "\n")
+                   .Split('\n')
             );
 
-            sb.AppendLine("\"\"\"");
+            lines.Add("\"\"\"");
         }
         else
         {
-            sb.AppendLine($"{key}:{value}");
+            lines.Add($"{key}:{value}");
         }
+
+        return lines;
     }
 
     public static void Insert(

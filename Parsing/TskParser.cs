@@ -113,10 +113,16 @@ namespace TskLib
 
                     while (idx < lines.Length)
                     {
-                        if (lines[idx] == "\"\"\"")
+                        if (lines[idx].Trim() == "\"\"\"")
                             break;
 
-                        builder.AppendLine(lines[idx]);
+                        builder.Append(lines[idx]);
+
+                        if (idx + 1 < lines.Length &&
+                            lines[idx + 1].Trim() != "\"\"\"")
+                        {
+                            builder.Append('\n');
+                        }
 
                         idx++;
                     }
@@ -128,7 +134,9 @@ namespace TskLib
                         );
                     }
 
-                    message[key] = TskEscape.UnescapeString(builder.ToString());
+                    message[key] = TskEscape.UnescapeString(
+                        builder.ToString()
+                    );
 
                     idx++;
                 }
