@@ -13,7 +13,9 @@ namespace TskLib
                 "Username",
                 "Content",
                 "Timestamp",
-                "MessageId"
+                "MessageId",
+                "ChannelId",
+                "IsBot"
             };
 
         public static TskDocument Parse(string text)
@@ -145,15 +147,15 @@ namespace TskLib
                     message[key] = value.Trim();
                     idx++;
                 }
-            }
 
-            foreach (string required in ReservedKeys)
-            {
-                if (!message.ContainsKey(required))
+                foreach (string required in ReservedKeys)
                 {
-                    throw new TskParseException(
-                        $"Missing required field '{required}'"
-                    );
+                    if (!message.ContainsKey(required))
+                    {
+                        throw new TskParseException(
+                            $"Missing required field '{required}'"
+                        );
+                    }
                 }
             }
 
