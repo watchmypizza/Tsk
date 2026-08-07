@@ -147,15 +147,15 @@ namespace TskLib
                     message[key] = value.Trim();
                     idx++;
                 }
+            }
 
-                foreach (string required in ReservedKeys)
+            foreach (string required in ReservedKeys)
+            {
+                if (!message.ContainsKey(required))
                 {
-                    if (!message.ContainsKey(required))
-                    {
-                        throw new TskParseException(
-                            $"Missing required field '{required}'"
-                        );
-                    }
+                    throw new TskParseException(
+                        $"Missing required field '{required}'"
+                    );
                 }
             }
 
