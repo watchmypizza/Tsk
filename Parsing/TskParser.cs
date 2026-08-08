@@ -14,7 +14,7 @@ namespace TskLib
                 "Content",
                 "Timestamp",
                 "MessageId",
-                "ChannelId",
+                "Embed",
                 "IsBot"
             };
 
